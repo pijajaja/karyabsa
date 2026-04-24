@@ -1,0 +1,796 @@
+
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>البعد العلمي - Gerbang Literasi & Quiz</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, updateDoc, collection, onSnapshot, query, arrayUnion, arrayRemove, deleteDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'al-budu-2026';
+        
+        const app_fb = initializeApp(firebaseConfig);
+        const auth = getAuth(app_fb);
+        const db = getFirestore(app_fb);
+
+        window.app_db = db;
+        window.app_auth = auth;
+        window.app_id = appId;
+        window.fb_tools = { doc, setDoc, getDoc, updateDoc, collection, onSnapshot, query, arrayUnion, arrayRemove, deleteDoc };
+        window.fb_auth_methods = { signInAnonymously, signInWithCustomToken };
+    </script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        brand: { 50: '#fef2f2', 100: '#fee2e2', 500: '#ef4444', 600: '#dc2626', 700: '#b91c1c', 800: '#991b1b', 900: '#7f1d1d' }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; overflow-x: hidden; }
+        .hidden-view { display: none !important; }
+        .custom-scrollbar::-webkit-scrollbar { height: 4px; width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #ef4444; border-radius: 10px; }
+        .quiz-timer-low { color: #ef4444; animation: pulse 1s infinite; }
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900 dark:bg-zinc-950 dark:text-zinc-100 min-h-screen flex flex-col transition-colors duration-300">
+
+    <nav class="bg-white dark:bg-zinc-900 border-b border-gray-200 dark:border-zinc-800 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 h-16 flex justify-between items-center gap-4">
+            <div class="flex items-center gap-2 cursor-pointer" onclick="app.navigate('home')">
+                <div class="w-9 h-9 bg-brand-600 rounded-lg flex items-center justify-center text-white shadow-lg text-lg font-black">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                </div>
+                <span class="font-bold text-lg tracking-tight hidden sm:block text-brand-700 dark:text-brand-500">Al-Bu'du</span>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-4">
+                <div id="navMenu" class="hidden flex items-center gap-1 sm:gap-2">
+                    <button onclick="app.navigate('home')" title="Beranda" class="p-2 rounded-lg text-gray-600 dark:text-zinc-400 hover:bg-brand-50 dark:hover:bg-zinc-800 transition">🏠</button>
+                    <button onclick="app.navigate('quiz')" title="Kuis" class="p-2 rounded-lg text-gray-600 dark:text-zinc-400 hover:bg-brand-50 dark:hover:bg-zinc-800 transition">🎮</button>
+                    <button onclick="app.navigate('leaderboard')" title="Peringkat" class="p-2 rounded-lg text-gray-600 dark:text-zinc-400 hover:bg-brand-50 dark:hover:bg-zinc-800 transition">🏆</button>
+                    <button id="navAdmin" onclick="app.navigate('admin')" title="Panel Admin" class="hidden p-2 rounded-lg text-blue-600 hover:bg-blue-50 dark:hover:bg-zinc-800 transition">🛡️</button>
+                    <button onclick="app.navigate('settings')" title="Pengaturan" class="p-2 rounded-lg text-gray-600 dark:text-zinc-400 hover:bg-brand-50 dark:hover:bg-zinc-800 transition">⚙️</button>
+                    <button id="profileNavBtn" onclick="app.openProfile(app.currentUser.uid)" class="flex items-center gap-2 pl-1 pr-2 py-1 hover:bg-gray-100 dark:hover:bg-zinc-800 rounded-full transition flex-shrink-0">
+                        <img id="navAvatar" src="" class="w-8 h-8 rounded-full object-cover border border-brand-200" alt="Avatar">
+                    </button>
+                </div>
+                <button id="themeToggle" onclick="document.documentElement.classList.toggle('dark')" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-zinc-800 transition">🌓</button>
+                <button id="logoutBtn" onclick="app.logout()" class="hidden bg-gray-100 dark:bg-zinc-800 hover:bg-red-50 hover:text-red-600 px-3 py-1.5 rounded-lg text-xs font-bold transition">Keluar</button>
+            </div>
+        </div>
+    </nav>
+
+    <main class="flex-grow max-w-7xl mx-auto px-4 py-6 w-full">
+        <!-- AUTH VIEW -->
+        <div id="view-auth" class="max-w-md mx-auto mt-10">
+            <div class="bg-white dark:bg-zinc-900 p-8 rounded-2xl shadow-xl border dark:border-zinc-800">
+                <div class="text-center mb-6">
+                    <h2 id="authViewTitle" class="text-2xl font-bold text-brand-700 dark:text-brand-500 uppercase tracking-tight">Gerbang Literasi</h2>
+                    <p id="authViewDesc" class="text-gray-500 text-sm mt-2">Akses karya dan tantangan kuis</p>
+                </div>
+                
+                <form onsubmit="app.handleAuth(event)" class="space-y-4">
+                    <div id="roleToggle" class="flex p-1 bg-gray-100 dark:bg-zinc-800 rounded-xl mb-4">
+                        <button type="button" onclick="app.setAuthRole('penulis')" id="roleBtnPenulis" class="flex-1 py-2 text-xs font-bold rounded-lg transition bg-white dark:bg-zinc-700 shadow-sm text-brand-600">PENULIS</button>
+                        <button type="button" onclick="app.setAuthRole('admin')" id="roleBtnAdmin" class="flex-1 py-2 text-xs font-bold rounded-lg transition text-gray-500">ADMIN</button>
+                    </div>
+
+                    <div id="regFields" class="hidden space-y-4">
+                        <input type="text" id="regName" placeholder="Nama Lengkap" class="w-full px-4 py-3 rounded-xl border dark:bg-zinc-950 dark:border-zinc-800 outline-none">
+                        <input type="email" id="regEmail" placeholder="Email" class="w-full px-4 py-3 rounded-xl border dark:bg-zinc-950 dark:border-zinc-800 outline-none">
+                        <div class="grid grid-cols-2 gap-4">
+                            <input type="text" id="regKelas" placeholder="Kelas" class="w-full px-4 py-3 rounded-xl border dark:bg-zinc-950 dark:border-zinc-800 outline-none">
+                            <input type="number" id="regAngkatan" placeholder="Angkatan" class="w-full px-4 py-3 rounded-xl border dark:bg-zinc-950 dark:border-zinc-800 outline-none">
+                        </div>
+                    </div>
+                    
+                    <input type="text" id="authUsername" placeholder="Username" required class="w-full px-4 py-3 rounded-xl border dark:bg-zinc-950 dark:border-zinc-800 outline-none">
+                    <input type="password" id="authPassword" placeholder="Password" required class="w-full px-4 py-3 rounded-xl border dark:bg-zinc-950 dark:border-zinc-800 outline-none">
+                    
+                    <button type="submit" id="authSubmitBtn" class="w-full bg-brand-600 text-white font-bold py-3 rounded-xl shadow-lg transition-all hover:bg-brand-700">Masuk</button>
+                    
+                    <p id="authToggle" class="text-center text-sm text-gray-500 cursor-pointer" onclick="app.toggleAuthMode()">Belum punya akun? <span class="font-bold text-brand-600 underline">Daftar</span></p>
+                </form>
+            </div>
+        </div>
+
+        <!-- HOME VIEW -->
+        <div id="view-home" class="hidden-view space-y-12">
+            <section class="text-center space-y-4 py-8">
+                <h1 class="text-4xl md:text-6xl font-black text-brand-700 dark:text-white uppercase">Pusat Karya Online</h1>
+                <div class="flex flex-wrap justify-center gap-4">
+                    <button onclick="app.openEditor()" class="bg-brand-600 text-white px-8 py-3 rounded-2xl font-bold shadow-xl transition transform hover:scale-105">+ Mulai Menulis</button>
+                    <button onclick="app.navigate('quiz')" class="bg-zinc-900 dark:bg-white dark:text-zinc-900 text-white px-8 py-3 rounded-2xl font-bold shadow-xl transition transform hover:scale-105">🎮 Ikut Kuis</button>
+                </div>
+            </section>
+            <section id="categoryGrid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4"></section>
+            <section class="space-y-6">
+                <h2 class="text-2xl font-bold border-l-4 border-brand-600 pl-4 uppercase">Karya Terbaru</h2>
+                <div id="latestPostsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+            </section>
+        </div>
+
+        <!-- QUIZ VIEW -->
+        <div id="view-quiz" class="hidden-view max-w-2xl mx-auto space-y-8 py-10">
+            <div id="quiz-intro" class="text-center space-y-6">
+                <div class="w-24 h-24 bg-brand-100 dark:bg-brand-900/30 text-brand-600 rounded-full flex items-center justify-center text-5xl mx-auto">🎮</div>
+                <h1 class="text-3xl font-black uppercase">Tantangan Kuis Berkala</h1>
+                <p class="text-gray-500">Uji pengetahuanmu dan kumpulkan poin untuk naik rank!</p>
+                <div id="quiz-status-msg" class="p-6 bg-white dark:bg-zinc-900 border dark:border-zinc-800 rounded-3xl"></div>
+                <button id="startQuizBtn" onclick="app.startQuiz()" class="hidden w-full bg-brand-600 text-white py-4 rounded-2xl font-black text-lg shadow-lg hover:bg-brand-700 transition transform hover:scale-105">MULAI SEKARANG</button>
+            </div>
+            <div id="quiz-container" class="hidden bg-white dark:bg-zinc-900 p-8 rounded-[40px] shadow-2xl border dark:border-zinc-800 space-y-6 relative overflow-hidden">
+                <div class="absolute top-0 left-0 h-1 bg-brand-600 transition-all duration-1000" id="quiz-progress-bar" style="width: 0%"></div>
+                <div class="flex justify-between items-center">
+                    <span id="quiz-counter" class="font-black text-brand-600">SOAL 1/10</span>
+                    <div class="flex items-center gap-2 font-black text-xl" id="quiz-timer-display">⏱️ <span id="quiz-timer">00</span></div>
+                </div>
+                <h2 id="quiz-question" class="text-2xl font-bold leading-tight">Memuat soal...</h2>
+                <div id="quiz-options" class="grid grid-cols-1 gap-3"></div>
+            </div>
+        </div>
+
+        <!-- LEADERBOARD VIEW -->
+        <div id="view-leaderboard" class="hidden-view max-w-2xl mx-auto space-y-8 py-10">
+            <div class="text-center space-y-2">
+                <h1 class="text-3xl font-black uppercase tracking-tighter">Papan Peringkat</h1>
+                <p class="text-xs text-gray-400 font-bold uppercase">Penulis & Pemain Terbaik Musim Ini</p>
+            </div>
+            <div id="leaderboardList" class="bg-white dark:bg-zinc-900 rounded-[32px] border dark:border-zinc-800 overflow-hidden shadow-sm"></div>
+        </div>
+
+        <!-- ADMIN VIEW -->
+        <div id="view-admin" class="hidden-view space-y-12">
+            <div class="flex justify-between items-end border-b dark:border-zinc-800 pb-4">
+                <h1 class="text-2xl font-black uppercase">Panel Manajemen</h1>
+                <div class="flex gap-2">
+                    <button onclick="app.setAdminTab('posts')" class="px-4 py-2 rounded-lg text-xs font-bold uppercase bg-brand-600 text-white">Moderasi Karya</button>
+                    <button onclick="app.setAdminTab('quiz')" class="px-4 py-2 rounded-lg text-xs font-bold uppercase bg-zinc-800 text-white">Kelola Kuis</button>
+                    <button onclick="app.setAdminTab('users')" class="px-4 py-2 rounded-lg text-xs font-bold uppercase bg-zinc-800 text-white">Manajemen User</button>
+                </div>
+            </div>
+            <div id="admin-tab-posts" class="space-y-6">
+                <h2 class="font-bold text-gray-400 uppercase text-xs">Menunggu Persetujuan</h2>
+                <div id="adminPostList" class="bg-white dark:bg-zinc-900 rounded-2xl border dark:border-zinc-800 overflow-hidden"></div>
+            </div>
+            <div id="admin-tab-quiz" class="hidden space-y-8">
+                <div class="bg-white dark:bg-zinc-900 p-6 rounded-3xl border dark:border-zinc-800 space-y-4">
+                    <h3 class="font-black uppercase">Pengaturan Kuis Aktif</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label class="text-[10px] font-bold text-gray-400 uppercase">Waktu Per Soal (Detik)</label>
+                            <input type="number" id="adminQuizTime" value="15" class="w-full p-3 rounded-xl border dark:bg-zinc-950">
+                        </div>
+                        <div>
+                            <label class="text-[10px] font-bold text-gray-400 uppercase">Status Kuis</label>
+                            <select id="adminQuizStatus" class="w-full p-3 rounded-xl border dark:bg-zinc-950">
+                                <option value="active">Aktif</option>
+                                <option value="inactive">Nonaktif</option>
+                            </select>
+                        </div>
+                        <div class="flex items-end">
+                            <button onclick="app.saveQuizConfig()" class="w-full bg-brand-600 text-white py-3 rounded-xl font-bold">UPDATE SISTEM</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="space-y-4">
+                    <div class="flex justify-between items-center">
+                        <h3 class="font-black uppercase">Bank Soal</h3>
+                        <button onclick="app.addQuestionPrompt()" class="bg-zinc-900 text-white px-4 py-2 rounded-xl text-xs font-bold">+ TAMBAH SOAL</button>
+                    </div>
+                    <div id="adminQuestionList" class="grid grid-cols-1 gap-4"></div>
+                </div>
+            </div>
+            <div id="admin-tab-users" class="hidden space-y-4">
+                 <div id="adminUserList" class="bg-white dark:bg-zinc-900 rounded-2xl border dark:border-zinc-800 overflow-hidden"></div>
+            </div>
+        </div>
+
+        <!-- PROFILE VIEW -->
+        <div id="view-profile" class="hidden-view space-y-8">
+            <div class="bg-white dark:bg-zinc-900 rounded-[32px] border dark:border-zinc-800 p-8 text-center relative overflow-hidden">
+                <div class="absolute top-0 left-0 w-full h-24 bg-brand-600"></div>
+                <div class="relative z-10 mt-6 flex flex-col items-center gap-4">
+                    <img id="profileAvatar" src="" class="w-32 h-32 rounded-full border-4 border-white dark:border-zinc-900 object-cover shadow-xl">
+                    <div id="profileRankBadge" class="px-3 py-1 rounded-full text-[10px] font-black border-2">BRONZE</div>
+                    <div>
+                        <h1 id="profileName" class="text-2xl font-black">Nama Penulis</h1>
+                        <p id="profileMeta" class="text-[10px] text-gray-400 font-bold uppercase"></p>
+                        <p id="profileUsername" class="text-brand-600 font-bold">@username</p>
+                    </div>
+                    <div class="flex gap-4">
+                        <div class="text-center"><div id="followerCount" class="font-black">0</div><div class="text-[10px] uppercase font-bold text-gray-400">Pengikut</div></div>
+                        <div class="text-center"><div id="followingCount" class="font-black">0</div><div class="text-[10px] uppercase font-bold text-gray-400">Mengikuti</div></div>
+                        <div class="text-center"><div id="profileScore" class="font-black text-brand-600">0</div><div class="text-[10px] uppercase font-bold text-gray-400">Skor</div></div>
+                    </div>
+                    <div class="flex gap-2">
+                        <button id="followBtn" onclick="app.toggleFollow()" class="bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 px-10 py-2 rounded-full font-black text-sm">IKUTI</button>
+                        <button id="editProfileBtn" onclick="app.navigate('settings')" class="hidden border-2 border-zinc-200 dark:border-zinc-800 px-6 py-2 rounded-full font-black text-sm">EDIT</button>
+                    </div>
+                    <p id="profileQuotes" class="max-w-md italic text-gray-500"></p>
+                </div>
+            </div>
+            <div class="space-y-6">
+                <h2 class="text-xl font-black uppercase border-l-4 border-brand-600 pl-4">Karya Penulis</h2>
+                <div id="profilePostsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+            </div>
+        </div>
+
+        <!-- SETTINGS VIEW -->
+        <div id="view-settings" class="hidden-view max-w-xl mx-auto py-10">
+            <h1 class="text-2xl font-black uppercase mb-6">Pengaturan Profil</h1>
+            <div class="bg-white dark:bg-zinc-900 p-8 rounded-3xl border dark:border-zinc-800 space-y-4">
+                <div>
+                    <label class="text-[10px] font-bold text-gray-400 uppercase">Foto Profil (URL)</label>
+                    <input type="text" id="setAvatar" placeholder="https://..." class="w-full p-4 rounded-xl border dark:bg-zinc-950">
+                </div>
+                <div>
+                    <label class="text-[10px] font-bold text-gray-400 uppercase">Kutipan / Bio Singkat</label>
+                    <textarea id="setQuotes" placeholder="Tuliskan bio singkat Anda..." class="w-full p-4 rounded-xl border dark:bg-zinc-950 resize-none h-32"></textarea>
+                </div>
+                <button onclick="app.saveProfileSettings()" class="w-full bg-brand-600 text-white py-4 rounded-xl font-black shadow-lg">SIMPAN PERUBAHAN</button>
+            </div>
+        </div>
+    </main>
+
+    <!-- READER MODAL -->
+    <div id="readerModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md">
+        <div class="bg-white dark:bg-zinc-900 w-full max-w-4xl rounded-[40px] shadow-2xl overflow-hidden flex flex-col max-h-[95vh]">
+            <div class="p-4 border-b dark:border-zinc-800 flex justify-end"><button onclick="app.closeReader()" class="text-3xl">&times;</button></div>
+            <div class="p-8 sm:p-12 overflow-y-auto custom-scrollbar">
+                <article class="max-w-2xl mx-auto space-y-8">
+                    <h1 id="readerTitle" class="text-4xl font-black"></h1>
+                    <div id="readerAuthorBox" class="flex items-center gap-3 py-4 border-y dark:border-zinc-800 cursor-pointer">
+                        <img id="readerAvatar" src="" class="w-12 h-12 rounded-full object-cover">
+                        <div><p id="readerAuthor" class="font-black"></p><p id="readerAuthorDetail" class="text-[10px] text-gray-400 font-bold uppercase"></p></div>
+                    </div>
+                    <div id="readerBody" class="text-xl leading-relaxed whitespace-pre-wrap"></div>
+                    <div id="readerModerationAlert" class="hidden p-4 bg-amber-50 text-amber-700 rounded-2xl text-sm font-bold border border-amber-200">Karya ini sedang dalam peninjauan admin. Hanya Anda yang bisa melihatnya.</div>
+                    <div class="pt-8 space-y-4">
+                        <div class="flex items-center gap-2">
+                             <button onclick="app.toggleLike()" id="likeBtn" class="px-6 py-2 rounded-full bg-gray-100 dark:bg-zinc-800 font-bold transition">❤️ <span id="likeCount">0</span></button>
+                        </div>
+                        <div id="commentList" class="space-y-4"></div>
+                        <div class="flex gap-2">
+                            <input type="text" id="commentInput" placeholder="Beri komentar..." class="flex-grow p-3 border rounded-xl dark:bg-zinc-950 outline-none">
+                            <button onclick="app.addComment()" class="bg-brand-600 text-white px-6 rounded-xl font-bold">Kirim</button>
+                        </div>
+                    </div>
+                </article>
+            </div>
+        </div>
+    </div>
+
+    <!-- EDITOR MODAL -->
+    <div id="editorModal" class="hidden fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div class="bg-white dark:bg-zinc-900 w-full max-w-2xl rounded-[32px] overflow-hidden">
+            <div class="p-6 border-b dark:border-zinc-800 flex justify-between items-center"><h3 class="font-black uppercase">Editor Karya</h3><button onclick="app.closeEditor()" class="text-2xl">&times;</button></div>
+            <div class="p-6 space-y-4">
+                <input type="text" id="editTitle" placeholder="Judul Karya" class="w-full p-4 rounded-xl border dark:bg-zinc-950 font-black">
+                <select id="editCategory" class="w-full p-4 rounded-xl border dark:bg-zinc-950 font-bold"></select>
+                <textarea id="editContent" rows="8" placeholder="Tuliskan pemikiran Anda..." class="w-full p-4 rounded-xl border dark:bg-zinc-950 resize-none"></textarea>
+                <div class="p-3 bg-blue-50 text-blue-600 rounded-xl text-xs font-bold border border-blue-100">Karya Anda akan ditinjau oleh Admin sebelum diterbitkan secara publik.</div>
+                <button onclick="app.savePost()" class="w-full bg-brand-600 text-white py-4 rounded-xl font-black transition-all hover:bg-brand-700">KIRIM UNTUK MODERASI</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const app = {
+            currentUser: null,
+            allUsers: [],
+            allPosts: [],
+            allQuestions: [],
+            quizConfig: { timePerQuestion: 15, status: 'inactive' },
+            activeView: 'auth',
+            authMode: 'login',
+            authRole: 'penulis',
+            activePost: null,
+            activeProfileUid: null,
+            quizState: { active: false, currentIdx: 0, score: 0, timer: 0, interval: null, answers: [] },
+            categories: [
+                { id: 'ling', name: 'Linguistik', icon: '📝' }, { id: 'sas', name: 'Sastra', icon: '📖' }, { id: 'opini', name: 'Opini', icon: '💡' },
+                { id: 'res', name: 'Resensi', icon: '📚' }, { id: 'sos', name: 'Sosial', icon: '🌍' }, { id: 'agama', name: 'Agama', icon: '☪️' }, { id: 'budaya', name: 'Budaya', icon: '🏺' }
+            ],
+            ranks: { 'BRONZE': '#cd7f32', 'SILVER': '#c0c0c0', 'GOLD': '#ffd700', 'PLATINUM': '#e5e4e2', 'DIAMOND': '#b9f2ff' },
+
+            async init() {
+                const checkInterval = setInterval(() => {
+                    if (window.app_db && window.fb_tools) {
+                        clearInterval(checkInterval);
+                        this.setupAuth();
+                        this.renderCategories();
+                    }
+                }, 100);
+            },
+
+            async setupAuth() {
+                const { onAuthStateChanged } = window.app_auth;
+                const { signInAnonymously, signInWithCustomToken } = window.fb_auth_methods;
+                try {
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(window.app_auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(window.app_auth);
+                    }
+                } catch (e) { console.error("Auth Error:", e); }
+
+                onAuthStateChanged(window.app_auth, (user) => {
+                    if (user) this.startListeners(user);
+                });
+            },
+
+            startListeners(user) {
+                const { collection, onSnapshot, doc } = window.fb_tools;
+                const usersCol = collection(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'users');
+                const postsCol = collection(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'posts');
+                const questionsCol = collection(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'questions');
+                const configDoc = doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'config', 'quiz');
+
+                onSnapshot(usersCol, (snap) => {
+                    this.allUsers = snap.docs.map(d => d.data());
+                    const found = this.allUsers.find(u => u.uid === user.uid);
+                    if (found) {
+                        this.currentUser = found;
+                        this.onUserAuthenticated();
+                    } else { this.showAuthView(); }
+                    if (this.activeView === 'leaderboard') this.renderLeaderboard();
+                    if (this.activeView === 'admin') this.renderAdminUsers();
+                });
+
+                onSnapshot(postsCol, (snap) => {
+                    this.allPosts = snap.docs.map(d => d.data());
+                    this.refreshViews();
+                });
+
+                onSnapshot(questionsCol, (snap) => {
+                    this.allQuestions = snap.docs.map(d => d.data());
+                    if (this.activeView === 'admin') this.renderAdminQuestions();
+                });
+
+                onSnapshot(configDoc, (snap) => {
+                    if (snap.exists()) {
+                        this.quizConfig = snap.data();
+                        this.updateQuizIntro();
+                    }
+                });
+            },
+
+            showAuthView() {
+                this.activeView = 'auth';
+                document.getElementById('view-auth').classList.remove('hidden-view');
+                document.getElementById('navMenu').classList.add('hidden');
+                document.getElementById('logoutBtn').classList.add('hidden');
+            },
+
+            onUserAuthenticated() {
+                document.getElementById('navMenu').classList.remove('hidden');
+                document.getElementById('logoutBtn').classList.remove('hidden');
+                document.getElementById('view-auth').classList.add('hidden-view');
+                if (this.activeView === 'auth') this.navigate('home');
+                this.updateNav();
+            },
+
+            updateNav() {
+                if (!this.currentUser) return;
+                const avatar = this.currentUser.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(this.currentUser.fullName)}`;
+                document.getElementById('navAvatar').src = avatar;
+                document.getElementById('navAdmin').classList.toggle('hidden', this.currentUser.role !== 'admin');
+            },
+
+            setAuthRole(role) {
+                this.authRole = role;
+                const btnP = document.getElementById('roleBtnPenulis');
+                const btnA = document.getElementById('roleBtnAdmin');
+                if (role === 'admin') {
+                    btnA.className = "flex-1 py-2 text-xs font-bold rounded-lg transition bg-white dark:bg-zinc-700 shadow-sm text-blue-600";
+                    btnP.className = "flex-1 py-2 text-xs font-bold rounded-lg transition text-gray-500";
+                    document.getElementById('authSubmitBtn').className = "w-full bg-blue-600 text-white font-bold py-3 rounded-xl shadow-lg transition-all hover:bg-blue-700";
+                    document.getElementById('authViewTitle').textContent = "Pintu Admin";
+                    document.getElementById('authViewDesc').textContent = "Masuk ke dashboard manajemen sistem";
+                } else {
+                    btnP.className = "flex-1 py-2 text-xs font-bold rounded-lg transition bg-white dark:bg-zinc-700 shadow-sm text-brand-600";
+                    btnA.className = "flex-1 py-2 text-xs font-bold rounded-lg transition text-gray-500";
+                    document.getElementById('authSubmitBtn').className = "w-full bg-brand-600 text-white font-bold py-3 rounded-xl shadow-lg transition-all hover:bg-brand-700";
+                    document.getElementById('authViewTitle').textContent = "Gerbang Literasi";
+                    document.getElementById('authViewDesc').textContent = "Akses karya dan tantangan kuis";
+                }
+            },
+
+            async handleAuth(e) {
+                e.preventDefault();
+                const username = document.getElementById('authUsername').value.trim().toLowerCase().replace(/\s/g, '');
+                const password = document.getElementById('authPassword').value;
+                if (this.authMode === 'register') {
+                    const fullName = document.getElementById('regName').value.trim();
+                    const email = document.getElementById('regEmail').value.trim();
+                    const kelas = document.getElementById('regKelas').value.trim();
+                    const angkatan = document.getElementById('regAngkatan').value;
+                    if (!fullName || !email || !kelas || !angkatan || !username || !password) return alert("Lengkapi data!");
+                    if (this.allUsers.find(u => u.username === username)) return alert("Username sudah ada!");
+                    const uid = window.app_auth.currentUser.uid;
+                    const newUser = {
+                        uid, username, password, fullName, email, kelas, angkatan,
+                        role: 'penulis', score: 0, rank: 'BRONZE', followers: [], following: [],
+                        avatar: '', quotes: '', isBlocked: false, quizResults: [], registeredAt: Date.now()
+                    };
+                    await window.fb_tools.setDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'users', uid), newUser);
+                } else {
+                    const match = this.allUsers.find(u => u.username === username && u.password === password);
+                    if (match) {
+                        if (match.isBlocked) return alert("Akun Anda sedang diblokir.");
+                        if (this.authRole === 'admin' && match.role !== 'admin') return alert("Akses Ditolak. Anda bukan Admin.");
+                        this.currentUser = match;
+                        this.onUserAuthenticated();
+                    } else { alert("Username atau Password salah."); }
+                }
+            },
+
+            toggleAuthMode() {
+                this.authMode = this.authMode === 'login' ? 'register' : 'login';
+                document.getElementById('regFields').classList.toggle('hidden', this.authMode === 'login');
+                document.getElementById('roleToggle').classList.toggle('hidden', this.authMode === 'register');
+                document.getElementById('authSubmitBtn').textContent = this.authMode === 'login' ? 'Masuk' : 'Daftar';
+                document.getElementById('authToggle').innerHTML = this.authMode === 'login' ? 'Belum punya akun? <span class="font-bold text-brand-600 underline">Daftar</span>' : 'Sudah punya akun? <span class="font-bold text-brand-600 underline">Masuk</span>';
+            },
+
+            navigate(view) {
+                this.activeView = view;
+                ['home', 'quiz', 'leaderboard', 'admin', 'profile', 'settings'].forEach(v => {
+                    const el = document.getElementById(`view-${v}`);
+                    if (el) el.classList.add('hidden-view');
+                });
+                const target = document.getElementById(`view-${view}`);
+                if (target) target.classList.remove('hidden-view');
+                if (view === 'quiz') this.updateQuizIntro();
+                if (view === 'leaderboard') this.renderLeaderboard();
+                if (view === 'profile' && !this.activeProfileUid) this.openProfile(this.currentUser.uid);
+                this.refreshViews();
+                window.scrollTo(0, 0);
+            },
+
+            refreshViews() {
+                if (this.activeView === 'home') this.renderHome();
+                if (this.activeView === 'admin') this.renderAdminPosts();
+                if (this.activeView === 'profile' && this.activeProfileUid) this.openProfile(this.activeProfileUid);
+            },
+
+            renderHome() {
+                const grid = document.getElementById('latestPostsGrid');
+                const posts = this.allPosts.filter(p => p.status === 'published').sort((a,b) => b.createdAt - a.createdAt);
+                grid.innerHTML = posts.length ? posts.map(p => this.createCard(p)).join('') : '<p class="col-span-full text-center text-gray-400 py-10">Belum ada karya yang diterbitkan.</p>';
+            },
+
+            createCard(p, isPrivate = false) {
+                const author = this.allUsers.find(u => u.uid === p.authorUid) || { fullName: 'Anonim', username: 'anon' };
+                const avatar = author.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(author.fullName)}`;
+                
+                let statusBadge = "";
+                if (isPrivate) {
+                    if (p.status === 'pending') statusBadge = `<span class="bg-amber-100 text-amber-700 text-[8px] font-black px-2 py-0.5 rounded-md ml-2">MENUNGGU</span>`;
+                    if (p.status === 'rejected') statusBadge = `<span class="bg-red-100 text-red-700 text-[8px] font-black px-2 py-0.5 rounded-md ml-2">DITOLAK</span>`;
+                    if (p.status === 'published') statusBadge = `<span class="bg-green-100 text-green-700 text-[8px] font-black px-2 py-0.5 rounded-md ml-2">TERBIT</span>`;
+                }
+
+                return `
+                <div class="bg-white dark:bg-zinc-900 border dark:border-zinc-800 p-6 rounded-3xl hover:shadow-xl transition group cursor-pointer" onclick="app.openReader('${p.id}')">
+                    <div class="flex justify-between mb-4">
+                        <span class="text-[9px] font-black uppercase bg-brand-50 dark:bg-brand-900/20 text-brand-600 px-2.5 py-1 rounded-full">${p.category}${statusBadge}</span>
+                        <span class="text-[9px] text-gray-400 font-bold">${new Date(p.createdAt).toLocaleDateString()}</span>
+                    </div>
+                    <h3 class="font-black text-lg mb-6 line-clamp-2 group-hover:text-brand-600 transition">${p.title}</h3>
+                    <div class="flex justify-between items-center pt-4 border-t dark:border-zinc-800">
+                        <div class="flex items-center gap-2" onclick="event.stopPropagation(); app.openProfile('${p.authorUid}')">
+                            <img src="${avatar}" class="w-7 h-7 rounded-full object-cover">
+                            <span class="text-[10px] font-bold">@${author.username}</span>
+                        </div>
+                    </div>
+                </div>`;
+            },
+
+            updateQuizIntro() {
+                const msg = document.getElementById('quiz-status-msg');
+                const btn = document.getElementById('startQuizBtn');
+                if (!msg || !btn) return;
+                if (this.quizConfig.status === 'inactive') {
+                    msg.innerHTML = '<p class="font-bold text-amber-600">Sistem Kuis sedang dinonaktifkan oleh Admin.</p>';
+                    btn.classList.add('hidden');
+                } else if (this.allQuestions.length === 0) {
+                    msg.innerHTML = '<p class="font-bold">Belum ada soal tersedia.</p>';
+                    btn.classList.add('hidden');
+                } else {
+                    const alreadyDone = this.currentUser?.quizResults?.some(r => new Date(r.date).toDateString() === new Date().toDateString());
+                    if (alreadyDone) {
+                        msg.innerHTML = '<p class="font-bold text-green-600">Anda telah menyelesaikan kuis hari ini. Kembali lagi besok!</p>';
+                        btn.classList.add('hidden');
+                    } else {
+                        msg.innerHTML = `<p class="font-bold">Tersedia ${this.allQuestions.length} soal. Siap?</p>`;
+                        btn.classList.remove('hidden');
+                    }
+                }
+            },
+
+            startQuiz() {
+                document.getElementById('quiz-intro').classList.add('hidden');
+                document.getElementById('quiz-container').classList.remove('hidden');
+                this.quizState = { active: true, currentIdx: 0, score: 0, timer: this.quizConfig.timePerQuestion, answers: [] };
+                this.showQuestion();
+            },
+
+            showQuestion() {
+                if (this.quizState.currentIdx >= this.allQuestions.length) return this.finishQuiz();
+                const q = this.allQuestions[this.quizState.currentIdx];
+                document.getElementById('quiz-counter').textContent = `SOAL ${this.quizState.currentIdx + 1}/${this.allQuestions.length}`;
+                document.getElementById('quiz-question').textContent = q.text;
+                document.getElementById('quiz-progress-bar').style.width = `${((this.quizState.currentIdx) / this.allQuestions.length) * 100}%`;
+                const optionsEl = document.getElementById('quiz-options');
+                optionsEl.innerHTML = q.options.map((opt, i) => `<button onclick="app.submitAnswer(${i})" class="w-full text-left p-4 rounded-2xl border-2 border-gray-100 dark:border-zinc-800 hover:border-brand-500 hover:bg-brand-50 dark:hover:bg-brand-900/10 transition font-bold">${opt}</button>`).join('');
+                this.quizState.timer = this.quizConfig.timePerQuestion;
+                this.startTimer();
+            },
+
+            startTimer() {
+                clearInterval(this.quizState.interval);
+                const display = document.getElementById('quiz-timer');
+                const container = document.getElementById('quiz-timer-display');
+                this.quizState.interval = setInterval(() => {
+                    this.quizState.timer--;
+                    display.textContent = this.quizState.timer.toString().padStart(2, '0');
+                    if (this.quizState.timer <= 5) container.classList.add('quiz-timer-low');
+                    else container.classList.remove('quiz-timer-low');
+                    if (this.quizState.timer <= 0) this.submitAnswer(-1);
+                }, 1000);
+            },
+
+            submitAnswer(idx) {
+                clearInterval(this.quizState.interval);
+                const q = this.allQuestions[this.quizState.currentIdx];
+                if (idx !== -1 && idx === q.correctIdx) this.quizState.score += 10;
+                this.quizState.currentIdx++;
+                this.showQuestion();
+            },
+
+            async finishQuiz() {
+                this.quizState.active = false;
+                const earned = this.quizState.score;
+                alert(`Kuis Selesai! Skor Anda: ${earned}`);
+                const userRef = window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'users', this.currentUser.uid);
+                const newScore = (this.currentUser.score || 0) + earned;
+                let rank = 'BRONZE';
+                if (newScore > 1000) rank = 'DIAMOND';
+                else if (newScore > 500) rank = 'PLATINUM';
+                else if (newScore > 250) rank = 'GOLD';
+                else if (newScore > 100) rank = 'SILVER';
+                await window.fb_tools.updateDoc(userRef, { score: newScore, rank, quizResults: window.fb_tools.arrayUnion({ score: earned, date: Date.now() }) });
+                document.getElementById('quiz-container').classList.add('hidden');
+                document.getElementById('quiz-intro').classList.remove('hidden');
+                this.navigate('leaderboard');
+            },
+
+            renderLeaderboard() {
+                const list = document.getElementById('leaderboardList');
+                if (!list) return;
+                const sorted = [...this.allUsers].sort((a,b) => (b.score || 0) - (a.score || 0));
+                list.innerHTML = sorted.map((u, i) => `
+                    <div class="flex items-center justify-between p-5 border-b dark:border-zinc-800 hover:bg-gray-50 dark:hover:bg-zinc-800 transition cursor-pointer" onclick="app.openProfile('${u.uid}')">
+                        <div class="flex items-center gap-4">
+                            <span class="w-6 font-black text-gray-400 text-xs">${i+1}</span>
+                            <img src="${u.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(u.fullName)}`}" class="w-10 h-10 rounded-full object-cover">
+                            <div><p class="font-black text-sm">${u.fullName}</p><p class="text-[9px] font-bold text-gray-400 uppercase tracking-widest">${u.rank}</p></div>
+                        </div>
+                        <div class="text-right"><p class="font-black text-brand-600">${u.score || 0}</p><p class="text-[8px] font-bold text-gray-400 uppercase">PTS</p></div>
+                    </div>`).join('');
+            },
+
+            setAdminTab(tab) {
+                ['posts', 'quiz', 'users'].forEach(t => document.getElementById(`admin-tab-${t}`)?.classList.add('hidden'));
+                document.getElementById(`admin-tab-${tab}`)?.classList.remove('hidden');
+                if (tab === 'quiz') this.renderAdminQuestions();
+                if (tab === 'users') this.renderAdminUsers();
+            },
+
+            renderAdminPosts() {
+                const list = document.getElementById('adminPostList');
+                if (!list) return;
+                const pending = this.allPosts.filter(p => p.status === 'pending');
+                list.innerHTML = pending.length ? pending.map(p => `
+                    <div class="p-6 border-b dark:border-zinc-800 flex flex-col sm:flex-row justify-between gap-4">
+                        <div><p class="font-black text-lg">${p.title}</p><p class="text-xs text-gray-400">Kategori: ${p.category}</p></div>
+                        <div class="flex gap-2">
+                            <button onclick="app.openReader('${p.id}')" class="bg-gray-100 dark:bg-zinc-800 px-4 py-2 rounded-xl text-xs font-bold">TINJAU</button>
+                            <button onclick="app.modPost('${p.id}', 'published')" class="bg-green-600 text-white px-4 py-2 rounded-xl text-xs font-bold">TERBITKAN</button>
+                            <button onclick="app.modPost('${p.id}', 'rejected')" class="bg-red-600 text-white px-4 py-2 rounded-xl text-xs font-bold">TOLAK</button>
+                        </div>
+                    </div>`).join('') : '<p class="p-10 text-center text-gray-400">Tidak ada antrean moderasi.</p>';
+            },
+
+            async modPost(id, status) {
+                const postRef = window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'posts', id);
+                await window.fb_tools.updateDoc(postRef, { status });
+                alert(status === 'published' ? "Karya diterbitkan!" : "Karya ditolak.");
+                if (this.activePost && this.activePost.id === id) this.closeReader();
+            },
+
+            renderAdminQuestions() {
+                const list = document.getElementById('adminQuestionList');
+                if (!list) return;
+                list.innerHTML = this.allQuestions.map(q => `
+                    <div class="bg-white dark:bg-zinc-900 p-4 rounded-2xl border dark:border-zinc-800 flex justify-between items-center">
+                        <div><p class="font-bold text-sm">${q.text}</p><p class="text-[10px] text-brand-600 font-bold uppercase">Benar: ${q.options[q.correctIdx]}</p></div>
+                        <button onclick="app.deleteQuestion('${q.id}')" class="text-red-500 text-xl">&times;</button>
+                    </div>`).join('');
+                document.getElementById('adminQuizTime').value = this.quizConfig.timePerQuestion;
+                document.getElementById('adminQuizStatus').value = this.quizConfig.status;
+            },
+
+            async addQuestionPrompt() {
+                const text = prompt("Pertanyaan:"); if (!text) return;
+                const optStr = prompt("Opsi (pisahkan dengan koma):", "Opsi A, Opsi B, Opsi C, Opsi D"); if (!optStr) return;
+                const options = optStr.split(',').map(s => s.trim());
+                const correctIdx = parseInt(prompt("Indeks jawaban benar (0-3):", "0"));
+                const id = Date.now().toString();
+                await window.fb_tools.setDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'questions', id), { id, text, options, correctIdx });
+            },
+
+            async deleteQuestion(id) { if (confirm("Hapus soal ini?")) await window.fb_tools.deleteDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'questions', id)); },
+
+            async saveQuizConfig() {
+                const time = parseInt(document.getElementById('adminQuizTime').value);
+                const status = document.getElementById('adminQuizStatus').value;
+                await window.fb_tools.setDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'config', 'quiz'), { timePerQuestion: time, status });
+                alert("Sistem Kuis diperbarui!");
+            },
+
+            renderAdminUsers() {
+                const list = document.getElementById('adminUserList');
+                if (!list) return;
+                list.innerHTML = this.allUsers.map(u => `
+                    <div class="p-4 border-b dark:border-zinc-800 flex justify-between items-center">
+                        <div><p class="font-black text-sm">${u.fullName} (@${u.username})</p><p class="text-[10px] text-gray-400 uppercase">${u.role} • Score: ${u.score || 0}</p></div>
+                        <div class="flex gap-2">
+                             <button onclick="app.toggleBlock('${u.uid}', ${u.isBlocked})" class="px-3 py-1 rounded-lg text-[10px] font-bold ${u.isBlocked ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}">${u.isBlocked ? 'UNBLOCK' : 'BLOCK'}</button>
+                        </div>
+                    </div>`).join('');
+            },
+
+            async toggleBlock(uid, current) { await window.fb_tools.updateDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'users', uid), { isBlocked: !current }); },
+
+            renderCategories() {
+                const grid = document.getElementById('categoryGrid');
+                const sel = document.getElementById('editCategory');
+                if (grid) grid.innerHTML = this.categories.map(c => `<div class="bg-white dark:bg-zinc-900 p-5 rounded-3xl text-center border dark:border-zinc-800 hover:border-brand-500 hover:shadow-lg transition cursor-pointer"><span class="text-3xl">${c.icon}</span><p class="text-[10px] font-black uppercase mt-2 text-gray-400">${c.name}</p></div>`).join('');
+                if (sel) sel.innerHTML = this.categories.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+            },
+
+            async savePost() {
+                const title = document.getElementById('editTitle').value.trim();
+                const category = document.getElementById('editCategory').value;
+                const content = document.getElementById('editContent').value.trim();
+                if (!title || !content) return alert("Isi data!");
+                const id = Date.now().toString();
+                await window.fb_tools.setDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'posts', id), {
+                    id, title, category, content, authorUid: this.currentUser.uid, status: 'pending', likes: [], comments: [], createdAt: Date.now()
+                });
+                this.closeEditor();
+                alert("Berhasil dikirim! Admin akan meninjau karya Anda.");
+            },
+
+            openReader(id) {
+                const p = this.allPosts.find(x => x.id === id);
+                if (!p) return;
+                this.activePost = p;
+                const author = this.allUsers.find(u => u.uid === p.authorUid) || { fullName: 'Anonim', username: 'anon' };
+                document.getElementById('readerTitle').textContent = p.title;
+                document.getElementById('readerAuthor').textContent = author.fullName;
+                document.getElementById('readerAuthorDetail').textContent = `@${author.username} • ${author.kelas || '-'} (${author.angkatan || '-'})`;
+                document.getElementById('readerAvatar').src = author.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(author.fullName)}`;
+                document.getElementById('readerBody').textContent = p.content;
+                document.getElementById('likeCount').textContent = p.likes.length;
+                
+                const isLiked = this.currentUser && p.likes.includes(this.currentUser.uid);
+                document.getElementById('likeBtn').className = isLiked ? "px-6 py-2 rounded-full bg-brand-50 text-brand-600 font-bold transition" : "px-6 py-2 rounded-full bg-gray-100 dark:bg-zinc-800 font-bold transition";
+                
+                document.getElementById('readerModerationAlert').classList.toggle('hidden', p.status !== 'pending');
+
+                this.renderComments();
+                document.getElementById('readerModal').classList.remove('hidden');
+                document.body.style.overflow = 'hidden';
+            },
+
+            renderComments() {
+                const list = document.getElementById('commentList');
+                if (!list) return;
+                list.innerHTML = (this.activePost.comments || []).map(c => {
+                    const user = this.allUsers.find(u => u.uid === c.userUid);
+                    return `<div class="flex gap-3 bg-gray-50 dark:bg-zinc-800/50 p-4 rounded-2xl"><img src="${user?.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user?.fullName || 'U')}`}" class="w-8 h-8 rounded-full"><div><p class="text-xs font-black">@${user?.username || 'user'}</p><p class="text-sm mt-1">${c.text}</p></div></div>`;
+                }).join('');
+            },
+
+            async toggleLike() {
+                if (!this.currentUser || this.activePost.status !== 'published') return;
+                const isLiked = this.activePost.likes.includes(this.currentUser.uid);
+                await window.fb_tools.updateDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'posts', this.activePost.id), {
+                    likes: isLiked ? window.fb_tools.arrayRemove(this.currentUser.uid) : window.fb_tools.arrayUnion(this.currentUser.uid)
+                });
+            },
+
+            async addComment() {
+                const text = document.getElementById('commentInput').value.trim();
+                if (!text || !this.currentUser || this.activePost.status !== 'published') return;
+                await window.fb_tools.updateDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'posts', this.activePost.id), {
+                    comments: window.fb_tools.arrayUnion({ userUid: this.currentUser.uid, text, date: Date.now() })
+                });
+                document.getElementById('commentInput').value = '';
+            },
+
+            openProfile(uid) {
+                this.activeProfileUid = uid;
+                const user = this.allUsers.find(x => x.uid === uid);
+                if (!user) return;
+                document.getElementById('profileAvatar').src = user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.fullName)}`;
+                document.getElementById('profileName').textContent = user.fullName;
+                document.getElementById('profileUsername').textContent = `@${user.username}`;
+                document.getElementById('profileMeta').textContent = `${user.kelas} • Angkatan ${user.angkatan}`;
+                document.getElementById('profileRankBadge').textContent = user.rank;
+                document.getElementById('profileRankBadge').style.borderColor = this.ranks[user.rank] || '#ccc';
+                document.getElementById('followerCount').textContent = user.followers.length;
+                document.getElementById('followingCount').textContent = user.following.length;
+                document.getElementById('profileScore').textContent = user.score || 0;
+                document.getElementById('profileQuotes').textContent = user.quotes || 'Literasi adalah jendela dunia.';
+                const btn = document.getElementById('followBtn');
+                const editBtn = document.getElementById('editProfileBtn');
+                if (uid === this.currentUser?.uid) { btn.classList.add('hidden'); editBtn.classList.remove('hidden'); }
+                else {
+                    btn.classList.remove('hidden'); editBtn.classList.add('hidden');
+                    const isFollowing = this.currentUser?.following.includes(uid);
+                    btn.textContent = isFollowing ? 'MENGIKUTI' : 'IKUTI';
+                    btn.className = isFollowing ? 'bg-gray-200 dark:bg-zinc-800 px-10 py-2 rounded-full font-black text-sm' : 'bg-zinc-900 text-white dark:bg-white dark:text-zinc-900 px-10 py-2 rounded-full font-black text-sm';
+                }
+                
+                // Show published posts to others, show all status to owner
+                const isOwner = (this.currentUser && this.currentUser.uid === uid);
+                const posts = this.allPosts.filter(p => p.authorUid === uid && (p.status === 'published' || isOwner));
+                document.getElementById('profilePostsGrid').innerHTML = posts.map(p => this.createCard(p, isOwner)).join('');
+                this.navigate('profile');
+            },
+
+            async toggleFollow() {
+                const target = this.activeProfileUid;
+                const isFollowing = this.currentUser.following.includes(target);
+                await window.fb_tools.updateDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'users', this.currentUser.uid), { following: isFollowing ? window.fb_tools.arrayRemove(target) : window.fb_tools.arrayUnion(target) });
+                await window.fb_tools.updateDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'users', target), { followers: isFollowing ? window.fb_tools.arrayRemove(this.currentUser.uid) : window.fb_tools.arrayUnion(this.currentUser.uid) });
+            },
+
+            async saveProfileSettings() {
+                const avatar = document.getElementById('setAvatar').value.trim();
+                const quotes = document.getElementById('setQuotes').value.trim();
+                await window.fb_tools.updateDoc(window.fb_tools.doc(window.app_db, 'artifacts', window.app_id, 'public', 'data', 'users', this.currentUser.uid), { avatar, quotes });
+                alert("Profil diperbarui!"); this.openProfile(this.currentUser.uid);
+            },
+
+            openEditor: () => document.getElementById('editorModal').classList.remove('hidden'),
+            closeEditor: () => document.getElementById('editorModal').classList.add('hidden'),
+            closeReader: () => { document.getElementById('readerModal').classList.add('hidden'); document.body.style.overflow = 'auto'; },
+            logout: () => { window.app_auth.signOut(); location.reload(); }
+        };
+        app.init();
+    </script>
+</body>
+</html>
+
